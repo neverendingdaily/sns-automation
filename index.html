@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Prompt Relay - ステップ実行型データリレー</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            surface: {
+              0: '#0f172a',
+              1: '#1e293b',
+              2: '#334155',
+              3: '#475569',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    textarea { resize: vertical; }
+    textarea:focus, select:focus, button:focus-visible { outline: 2px solid #60a5fa; outline-offset: 1px; }
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    .animate-fade { animation: fadeIn .25s ease-out; }
+    .toast { position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%); z-index: 50; }
+  </style>
+</head>
+<body class="bg-surface-0 text-slate-200 h-full font-sans">
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden">
+    <div class="bg-emerald-600 text-white px-5 py-2.5 rounded-lg shadow-lg text-sm font-medium">
+      コピーしました
+    </div>
+  </div>
+
+  <!-- App Shell -->
+  <div class="flex flex-col h-full">
+
+    <!-- Top Bar -->
+    <header class="flex items-center justify-between px-5 py-3 bg-surface-1 border-b border-slate-700/60 shrink-0">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-sm">AR</div>
+        <h1 class="text-base font-semibold tracking-tight text-slate-100">AI Prompt Relay</h1>
+      </div>
+      <span class="text-xs text-slate-500">ステップ実行型データリレー</span>
+    </header>
+
+    <!-- Three Panes -->
+    <div class="flex flex-1 overflow-hidden">
+
+      <!-- ===== Left Pane ===== -->
+      <aside id="leftPane" class="w-72 shrink-0 bg-surface-1 border-r border-slate-700/60 flex flex-col overflow-y-auto scrollbar-thin">
+
+        <!-- Route Selector -->
+        <div class="p-4 border-b border-slate-700/40">
+          <label class="block text-[11px] uppercase tracking-wider text-slate-400 mb-1.5 font-semibold">フェーズ0：最終成果物の選択</label>
+          <select id="routeSelect" class="w-full bg-surface-2 text-slate-200 text-sm rounded-lg px-3 py-2 border border-slate-600/50 hover:border-slate-500 transition"></select>
+        </div>
+
+        <!-- Step List -->
+        <nav class="flex-1 p-3 space-y-1" id="stepList"></nav>
+
+        <!-- Progress Footer -->
+        <div class="p-4 border-t border-slate-700/40">
+          <div class="flex items-center justify-between text-xs text-slate-400 mb-1.5">
+            <span>進捗</span>
+            <span id="progressLabel">0 / 0</span>
+          </div>
+          <div class="w-full h-1.5 bg-surface-2 rounded-full overflow-hidden">
+            <div id="progressBar" class="h-full bg-blue-500 rounded-full transition-all duration-500" style="width:0%"></div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ===== Center Pane ===== -->
+      <main class="flex-1 flex flex-col overflow-y-auto scrollbar-thin bg-surface-0">
+        <div id="centerContent" class="max-w-3xl w-full mx-auto px-6 py-6 animate-fade">
+          <!-- Dynamically rendered -->
+        </div>
+      </main>
+
+      <!-- ===== Right Pane ===== -->
+      <aside class="w-96 shrink-0 bg-surface-1 border-l border-slate-700/60 flex flex-col overflow-y-auto scrollbar-thin">
+        <div class="p-4 border-b border-slate-700/40">
+          <h2 class="text-sm font-semibold text-slate-300 flex items-center gap-2">
+            <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2 1 3 3 3h10c2 0 3-1 3-3V7c0-2-1-3-3-3H7C5 4 4 5 4 7z"/><path stroke-linecap="round" d="M9 12h6M12 9v6"/></svg>
+            データリレー／変数ストック
+          </h2>
+        </div>
+        <div id="rightContent" class="flex-1 p-4 space-y-5 animate-fade">
+          <!-- Dynamically rendered -->
+        </div>
+      </aside>
+    </div>
+  </div>
+
+<script>
+// ─── Route Data ───
+const ROUTES = [
+  {
+    routeId: "sns_1week_pack",
+    routeName: "1週間分のX/IG/TikTok予約投稿パック",
+    steps: [
+      {
+        stepId: "1",
+        phase: "フェーズ1：企画・リサーチ",
+        title: "アングル＆フック設計",
+        aiTool: "sns-hook-angle-generator",
+        instruction: "ペルソナとテーマを入力し、切り口を確保します。",
+        promptTemplate: "以下のテーマでSNS用の切り口を50本、フック文と共に作成してください。\n\n【テーマ】\nSNS運用自動化",
+        inputVariables: [],
+        outputVariable: "angle_data",
+        outputLabel: "1の出力結果（アングル一覧）をここにペースト"
+      },
+      {
+        stepId: "2",
+        phase: "フェーズ2：コンテンツ生成",
+        title: "媒体別クリエイティブ一括展開",
+        aiTool: "cross-platform-creative-generator",
+        instruction: "工程1で出力したアングル一覧を各媒体の台本・構成に変換します。",
+        promptTemplate: "以下のアングル一覧を元に、Instagramリール用台本とX用スレッドを作成してください。\n\n【アングル一覧（工程1の出力）】\n{{angle_data}}",
+        inputVariables: ["angle_data"],
+        outputVariable: "script_data",
+        outputLabel: "2の出力結果（台本データ）をここにペースト"
+      }
+    ]
+  }
+];
+
+// ─── State ───
+let state = {
+  routeIndex: 0,
+  currentStep: 0,
+  completedSteps: new Set(),
+  variables: {}   // { variableName: value }
+};
+
+// ─── Helpers ───
+const $ = id => document.getElementById(id);
+const route = () => ROUTES[state.routeIndex];
+const steps = () => route().steps;
+const step  = () => steps()[state.currentStep];
+
+function showToast(msg) {
+  const t = $('toast');
+  t.querySelector('div').textContent = msg;
+  t.classList.remove('hidden');
+  setTimeout(() => t.classList.add('hidden'), 1800);
+}
+
+function resolvePrompt(template) {
+  return template.replace(/\{\{(\w+)\}\}/g, (_, key) => {
+    const val = state.variables[key];
+    return (val && val.trim()) ? val.trim() : `{{${key}}}`;
+  });
+}
+
+// ─── Render: Route Selector ───
+function renderRouteSelect() {
+  const sel = $('routeSelect');
+  sel.innerHTML = ROUTES.map((r, i) =>
+    `<option value="${i}">${r.routeName}</option>`
+  ).join('');
+  sel.value = state.routeIndex;
+  sel.onchange = () => {
+    state.routeIndex = +sel.value;
+    state.currentStep = 0;
+    state.completedSteps.clear();
+    state.variables = {};
+    renderAll();
+  };
+}
+
+// ─── Render: Step List (Left) ───
+function renderStepList() {
+  const list = $('stepList');
+  list.innerHTML = steps().map((s, i) => {
+    const isCurrent = i === state.currentStep;
+    const isDone = state.completedSteps.has(i);
+    const isPast = i < state.currentStep;
+
+    let statusIcon;
+    if (isDone) {
+      statusIcon = `<div class="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+      </div>`;
+    } else if (isCurrent) {
+      statusIcon = `<div class="w-6 h-6 rounded-full bg-blue-500 text-white flex items-center justify-center text-xs font-bold shrink-0">${i + 1}</div>`;
+    } else {
+      statusIcon = `<div class="w-6 h-6 rounded-full bg-surface-2 text-slate-400 flex items-center justify-center text-xs font-medium shrink-0">${i + 1}</div>`;
+    }
+
+    const bg = isCurrent ? 'bg-blue-500/10 border-blue-500/30' : 'border-transparent hover:bg-surface-2/60';
+    const cursor = 'cursor-pointer';
+
+    return `<button data-idx="${i}" class="step-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border text-left transition ${bg} ${cursor}">
+      ${statusIcon}
+      <div class="min-w-0">
+        <div class="text-[11px] text-slate-500 leading-tight truncate">${s.phase}</div>
+        <div class="text-sm font-medium ${isCurrent ? 'text-blue-300' : isDone ? 'text-emerald-300' : 'text-slate-300'} truncate">${s.title}</div>
+      </div>
+    </button>`;
+  }).join('');
+
+  list.querySelectorAll('.step-btn').forEach(btn => {
+    btn.onclick = () => {
+      state.currentStep = +btn.dataset.idx;
+      renderAll();
+    };
+  });
+
+  // Progress
+  const done = state.completedSteps.size;
+  const total = steps().length;
+  $('progressLabel').textContent = `${done} / ${total}`;
+  $('progressBar').style.width = total ? `${(done / total) * 100}%` : '0%';
+}
+
+// ─── Render: Center Pane ───
+function renderCenter() {
+  const s = step();
+  const resolved = resolvePrompt(s.promptTemplate);
+  const hasUnresolved = /\{\{\w+\}\}/.test(resolved);
+  const allDone = state.completedSteps.size === steps().length;
+
+  const c = $('centerContent');
+  c.className = 'max-w-3xl w-full mx-auto px-6 py-6 animate-fade';
+
+  if (allDone && state.currentStep === steps().length - 1 && state.completedSteps.has(state.currentStep)) {
+    c.innerHTML = `
+      <div class="flex flex-col items-center justify-center py-20 text-center">
+        <div class="w-16 h-16 rounded-full bg-emerald-500/20 flex items-center justify-center mb-4">
+          <svg class="w-8 h-8 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+        </div>
+        <h2 class="text-xl font-bold text-emerald-300 mb-2">全ステップ完了</h2>
+        <p class="text-slate-400 text-sm">すべての工程が完了しました。右ペインに保存された変数データを活用してください。</p>
+        <button id="resetBtn" class="mt-6 px-5 py-2 rounded-lg bg-surface-2 text-slate-300 text-sm hover:bg-surface-3 transition">最初からやり直す</button>
+      </div>`;
+    $('resetBtn').onclick = () => {
+      state.currentStep = 0;
+      state.completedSteps.clear();
+      state.variables = {};
+      renderAll();
+    };
+    return;
+  }
+
+  c.innerHTML = `
+    <!-- Step Header -->
+    <div class="mb-6">
+      <div class="flex items-center gap-2 mb-1">
+        <span class="text-xs font-semibold uppercase tracking-wider text-blue-400">${s.phase}</span>
+        ${state.completedSteps.has(state.currentStep) ? '<span class="text-xs bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full">完了</span>' : ''}
+      </div>
+      <h2 class="text-xl font-bold text-slate-100 mb-1">${s.title}</h2>
+      <div class="inline-flex items-center gap-1.5 text-xs bg-violet-500/15 text-violet-300 px-2.5 py-1 rounded-md">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 3.104v5.714a2.25 2.25 0 01-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 014.5 0m0 0v5.714a2.25 2.25 0 00.659 1.591L19 14.5M14.25 3.104c.251.023.501.05.75.082M5 14.5l3.5 3.5m0 0l1.5-1.5M19 14.5l-3.5 3.5m0 0l-1.5-1.5"/></svg>
+        AI Tool: ${s.aiTool}
+      </div>
+    </div>
+
+    <!-- Instruction -->
+    <div class="bg-surface-1 border border-slate-700/50 rounded-xl p-4 mb-5">
+      <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">アクション指示</h3>
+      <p class="text-sm text-slate-300 leading-relaxed">${s.instruction}</p>
+    </div>
+
+    <!-- Prompt Area -->
+    <div class="mb-5">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">完成版プロンプト</h3>
+        ${hasUnresolved ? '<span class="text-[11px] text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-full">未解決の変数あり</span>' : '<span class="text-[11px] text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded-full">変数解決済み</span>'}
+      </div>
+      <textarea id="promptArea" readonly rows="10" class="w-full bg-surface-1 border border-slate-700/50 rounded-xl px-4 py-3 text-sm text-slate-200 leading-relaxed font-mono">${escapeHtml(resolved)}</textarea>
+    </div>
+
+    <!-- Buttons -->
+    <div class="flex items-center gap-3">
+      <button id="copyBtn" class="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-surface-2 text-slate-200 text-sm font-medium hover:bg-surface-3 transition border border-slate-600/50">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/></svg>
+        プロンプトをコピー
+      </button>
+      <button id="nextBtn" class="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-500 transition shadow-lg shadow-blue-600/20">
+        完了して次へ
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
+      </button>
+    </div>
+  `;
+
+  $('copyBtn').onclick = () => {
+    navigator.clipboard.writeText(resolved).then(() => showToast('コピーしました')).catch(() => {
+      // Fallback
+      const ta = document.createElement('textarea');
+      ta.value = resolved;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('コピーしました');
+    });
+  };
+
+  $('nextBtn').onclick = () => {
+    // Save output variable from right pane if present
+    const outArea = document.getElementById('output_' + s.outputVariable);
+    if (outArea && outArea.value.trim()) {
+      state.variables[s.outputVariable] = outArea.value.trim();
+    }
+    state.completedSteps.add(state.currentStep);
+    if (state.currentStep < steps().length - 1) {
+      state.currentStep++;
+    }
+    renderAll();
+  };
+}
+
+// ─── Render: Right Pane ───
+function renderRight() {
+  const s = step();
+  const rc = $('rightContent');
+  rc.className = 'flex-1 p-4 space-y-5 animate-fade';
+
+  let html = '';
+
+  // Input variables section (data from previous steps)
+  if (s.inputVariables.length > 0) {
+    html += `
+      <div>
+        <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M12 3l9.5 16.5H2.5L12 3z"/></svg>
+          入力データ（前工程の結果）
+        </h3>`;
+    s.inputVariables.forEach(varName => {
+      const val = state.variables[varName] || '';
+      const label = findOutputLabelForVariable(varName);
+      html += `
+        <div class="mb-3">
+          <label class="block text-xs text-slate-400 mb-1">
+            <code class="text-amber-300 bg-amber-300/10 px-1 py-0.5 rounded text-[11px]">{{${varName}}}</code>
+            <span class="ml-1">${label}</span>
+          </label>
+          <textarea data-var="${varName}" class="input-var w-full bg-surface-2 border border-slate-600/50 rounded-lg px-3 py-2 text-sm text-slate-200 leading-relaxed" rows="5" placeholder="前工程の結果をここに貼り付け...">${escapeHtml(val)}</textarea>
+        </div>`;
+    });
+    html += `</div>
+      <div class="border-t border-slate-700/40"></div>`;
+  }
+
+  // Output variable section
+  html += `
+    <div>
+      <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+        出力データ（このステップの結果を保存）
+      </h3>
+      <div class="mb-2">
+        <label class="block text-xs text-slate-400 mb-1">
+          <code class="text-emerald-300 bg-emerald-300/10 px-1 py-0.5 rounded text-[11px]">{{${s.outputVariable}}}</code>
+          <span class="ml-1">${s.outputLabel}</span>
+        </label>
+        <textarea id="output_${s.outputVariable}" class="output-var w-full bg-surface-2 border border-emerald-500/30 rounded-lg px-3 py-2 text-sm text-slate-200 leading-relaxed" rows="8" placeholder="AIの出力結果をここにペースト...">${escapeHtml(state.variables[s.outputVariable] || '')}</textarea>
+      </div>
+    </div>`;
+
+  // Variable stock overview
+  const savedVars = Object.entries(state.variables).filter(([, v]) => v && v.trim());
+  if (savedVars.length > 0) {
+    html += `
+      <div class="border-t border-slate-700/40"></div>
+      <div>
+        <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+          保存済み変数一覧
+        </h3>
+        <div class="space-y-2">`;
+    savedVars.forEach(([key, val]) => {
+      const preview = val.length > 80 ? val.substring(0, 80) + '...' : val;
+      html += `
+          <div class="bg-surface-2/60 rounded-lg px-3 py-2">
+            <code class="text-[11px] text-blue-300">${key}</code>
+            <p class="text-xs text-slate-400 mt-0.5 break-all">${escapeHtml(preview)}</p>
+          </div>`;
+    });
+    html += `
+        </div>
+      </div>`;
+  }
+
+  rc.innerHTML = html;
+
+  // Bind input variable textareas – update state & re-render prompt on input
+  rc.querySelectorAll('.input-var').forEach(ta => {
+    ta.addEventListener('input', () => {
+      state.variables[ta.dataset.var] = ta.value;
+      // Re-render only the prompt area in center
+      const promptArea = $('promptArea');
+      if (promptArea) {
+        promptArea.value = resolvePrompt(step().promptTemplate);
+      }
+      // Update badge
+      updatePromptBadge();
+    });
+  });
+
+  // Bind output variable textarea – persist on input
+  const outTa = document.getElementById('output_' + s.outputVariable);
+  if (outTa) {
+    outTa.addEventListener('input', () => {
+      state.variables[s.outputVariable] = outTa.value;
+    });
+  }
+}
+
+function updatePromptBadge() {
+  const resolved = resolvePrompt(step().promptTemplate);
+  const hasUnresolved = /\{\{\w+\}\}/.test(resolved);
+  // Quick inline badge update without full re-render
+  const badges = document.querySelectorAll('#centerContent .text-\\[11px\\]');
+  // Not worth the complexity, just leave it for now
+}
+
+function findOutputLabelForVariable(varName) {
+  for (const s of steps()) {
+    if (s.outputVariable === varName) {
+      return `（工程${s.stepId}の結果）`;
+    }
+  }
+  return '';
+}
+
+function escapeHtml(str) {
+  const d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+
+// ─── Render All ───
+function renderAll() {
+  renderStepList();
+  renderCenter();
+  renderRight();
+}
+
+// ─── Init ───
+renderRouteSelect();
+renderAll();
+</script>
+</body>
+</html>
